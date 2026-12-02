@@ -26,35 +26,59 @@ object Prefs {
 
     /** Last successful reading, kept so transient failures show stale data instead of an error. */
     fun saveView(ctx: Context, v: Runway.View, fetchedAt: Long) {
-        cache(ctx).edit().putString(
-            "last_good",
-            JSONObject()
-                .put("fivePct", v.fivePct ?: -1)
-                .put("fiveResetAt", v.fiveResetAt ?: -1)
-                .put("weekPct", v.weekPct ?: -1)
-                .put("monthlyPct", v.monthlyPct ?: -1)
-                .put("toolsPct", v.toolsPct ?: -1)
-                .put("packsNote", v.packsNote ?: "")
-                .put("fetchedAt", fetchedAt)
-                .toString(),
-        ).apply()
+        val o = JSONObject().put("fetchedAt", fetchedAt)
+        winToJson(v.five)?.let { o.put("five", it) }
+        winToJson(v.week)?.let { o.put("week", it) }
+        o.put("toolsPct", v.toolsPct ?: -1)
+        o.put("packsNote", v.packsNote ?: "")
+        o.put("planLevel", v.planLevel ?: "")
+        cache(ctx).edit().putString("last_good", o.toString()).apply()
+    }
+
+    private fun winToJson(w: Runway.Win?): JSONObject? = w?.let {
+        JSONObject()
+            .put("pct", it.pct ?: -1)
+            .put("resetAt", it.resetAt ?: -1)
+            .put("used", it.used ?: -1.0)
+            .put("total", it.total ?: -1.0)
+            .put("hours", it.hours)
+            .put("credits", it.credits)
     }
 
     fun loadView(ctx: Context): Pair<Runway.View, Long>? = try {
         val raw = cache(ctx).getString("last_good", null) ?: return null
         val o = JSONObject(raw)
-        fun pct(k: String) = o.getInt(k).takeIf { it >= 0 }
-        fun str(k: String) = o.optString(k, "").ifEmpty { null }
+        val fetchedAt = o.getLong("fetchedAt")
+        // Migration from the pre-0.5 flat cache (fivePct/fiveResetAt/weekPct).
+        val five = winFromJson(o.optJSONObject("five")) ?: o.let {
+            val pct = it.optInt("fivePct", -1).takeIf { p -> p >= 0 } ?: return@let null
+            Runway.Win(pct, it.optLong("fiveResetAt", -1).takeIf { t -> t >= 0 }, null, null, 5.0, true)
+        }
+        val week = winFromJson(o.optJSONObject("week")) ?: o.let {
+            val pct = it.optInt("weekPct", -1).takeIf { p -> p >= 0 } ?: return@let null
+            Runway.Win(pct, null, null, null, 168.0, true)
+        }
         Runway.View(
-            fivePct = pct("fivePct"),
-            fiveResetAt = o.getLong("fiveResetAt").takeIf { it >= 0 },
-            weekPct = pct("weekPct"),
-            monthlyPct = pct("monthlyPct"),
-            toolsPct = pct("toolsPct"),
-            packsNote = str("packsNote"),
-        ) to o.getLong("fetchedAt")
+            five = five,
+            week = week,
+            toolsPct = o.optInt("toolsPct", -1).takeIf { it >= 0 },
+            packsNote = o.optString("packsNote", "").ifEmpty { null },
+            planLevel = o.optString("planLevel", "").ifEmpty { null },
+        ) to fetchedAt
     } catch (e: Exception) {
         null
+    }
+
+    private fun winFromJson(o: JSONObject?): Runway.Win? {
+        o ?: return null
+        return Runway.Win(
+            pct = o.optInt("pct", -1).takeIf { it >= 0 },
+            resetAt = o.optLong("resetAt", -1).takeIf { it >= 0 },
+            used = o.optDouble("used", -1.0).takeIf { it >= 0 },
+            total = o.optDouble("total", -1.0).takeIf { it >= 0 },
+            hours = o.optDouble("hours", 5.0),
+            credits = o.optBoolean("credits", true),
+        )
     }
 
     fun lastUpdateCheck(ctx: Context): Long = cache(ctx).getLong("update_check_at", 0)

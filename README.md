@@ -4,18 +4,21 @@ Android home-screen widget for your **Z.ai GLM Coding Plan** — glance at your 
 
 Clock-style dial:
 
-- **Ring** = % of the 5-hour token window used (green → amber → red)
-- **Needle** = time elapsed in the current 5-hour window (points up when a reset just happened, sweeps a full circle until the next reset)
+- **Outer ring** = % of the 5-hour quota used (green → amber → red); on plans that report only a weekly window, the outer ring is the weekly quota
+- **Inner ring** = % of the weekly quota used, when the plan reports both windows
+- **Needle** = time elapsed in the primary window (points up when a reset just happened, sweeps a full circle until the next reset)
 - **Center** = % used + runway ETA ("2h 41m left" at the current burn rate — ported from the zai-usage CLI's `etaHours`)
-- Below the dial: reset countdown, weekly %, tool-call %, available reset packs
+- Below the dial: primary reset countdown, then the weekly line (`wk 20% · 2k/10k cr · 6d 22h`), tool-call %, reset packs, plan tier
 - Wall-clock row with time, date, and day
 - In-app configuration toggles for the wall-clock row and quota statistics
 
 Data comes straight from the same undocumented Z.ai monitor endpoints the [zai-usage](https://github.com/LogicIncZo/zai-usage) CLI uses (`/api/monitor/usage/quota/limit` + `/api/biz/customer-package-reset/list`) — **no backend**, the phone talks to api.z.ai with your GLM key.
 
+The quota endpoint has two generations of payload and the widget understands both: legacy `TOKENS_LIMIT` rows and the credit-based `CREDIT_LIMIT` rows Z.ai's V3 coding plans return since mid-2026. Window identity comes from the `(type, unit, number)` triple — `unit 3` is the 5-hour window, `unit 6` is the weekly cap, `unit 5` is monthly tool/search quota. When a response omits `percentage`, it is derived from `currentValue / usage` (or `currentValue + remaining` when `usage` is absent), and `level` / `planName` are shown as the plan tier.
+
 ## Install
 
-Grab `zai-widget-v*.apk` from [Releases](https://github.com/LogicIncZo/zai-widget/releases), sideload it, long-press your launcher → Widgets → **zai-widget**, drop it on the home screen, paste your GLM Coding Plan API key once (stored with `EncryptedSharedPreferences`). The setup screen also lets you show or hide the wall-clock row and the week/month/tool-call statistics. Tap the ⟳ button (or the widget itself) any time to force a refresh — Android's minimum widget auto-refresh interval is 30 minutes, which is what `updatePeriodMillis` is set to; the button covers everything faster.
+Grab `zai-widget-v*.apk` from [Releases](https://github.com/LogicIncZo/zai-widget/releases), sideload it, long-press your launcher → Widgets → **zai-widget**, drop it on the home screen, paste your GLM Coding Plan API key once (stored with `EncryptedSharedPreferences`). The setup screen also lets you show or hide the wall-clock row and the weekly/tool-call/reset-pack rows. Tap the ⟳ button (or the widget itself) any time to force a refresh — Android's minimum widget auto-refresh interval is 30 minutes, which is what `updatePeriodMillis` is set to; the button covers everything faster.
 
 Android refreshes home-screen widgets at most every 30 minutes (`updatePeriodMillis`); tap for instant. That cadence is deliberate — battery-kind and fine for "do I have quota?" decisions.
 

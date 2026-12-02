@@ -8,35 +8,56 @@ import java.time.format.DateTimeFormatter
 object Runway {
     private val Z8 = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
-    data class View(
-        val fivePct: Int?,
-        val fiveResetAt: Long?,
-        val weekPct: Int?,
-        val monthlyPct: Int?,
-        val toolsPct: Int?,
-        val packsNote: String?,
+    /** One quota window: percent used, when it resets, and the absolute credit/token amounts behind it. */
+    data class Win(
+        val pct: Int?,
+        val resetAt: Long?,
+        val used: Double?,
+        val total: Double?,
+        val hours: Double,
+        /** CREDIT_LIMIT rows count credits, legacy rows count tokens. */
+        val credits: Boolean = true,
     ) {
-        val fiveWindowHours: Double = 5.0
-        fun fiveEtaHours(now: Long): Double? {
-            val pct = fivePct?.toDouble() ?: return null
-            val into = hoursInto(fiveResetAt, now) ?: return null
-            return etaHours(pct, into, fiveWindowHours)
+        fun etaHours(now: Long): Double? {
+            val p = pct?.toDouble() ?: return null
+            val into = Runway.hoursInto(resetAt, now, hours) ?: return null
+            return Runway.etaHours(p, into, hours)
         }
 
         /** Needle angle in degrees, 0 = pointing up (reset imminent), sweeping clockwise over the window. */
         fun needleDegrees(now: Long): Float {
-            val into = hoursInto(fiveResetAt, now) ?: return 0f
-            return (into.coerceIn(0.0, fiveWindowHours) / fiveWindowHours * 360.0).toFloat()
+            val into = Runway.hoursInto(resetAt, now, hours) ?: return 0f
+            return (into.coerceIn(0.0, hours) / hours * 360.0).toFloat()
         }
+
+        fun countdown(now: Long): String? = countDown(resetAt, now)
     }
 
-    /** Z.ai epoch-ms reset timestamp = end of the current 5-hour window. */
-    fun hoursInto(resetAt: Long?, now: Long): Double? {
+    data class View(
+        val five: Win?,
+        val week: Win?,
+        val toolsPct: Int?,
+        val packsNote: String?,
+        val planLevel: String?,
+    ) {
+        /** Weekly is the only window some fresh accounts report; fall back to it for the dial. */
+        val primary: Win? get() = five ?: week
+        val primaryLabel: String get() = if (five != null) "5h" else "wk"
+    }
+
+    /**
+     * Elapsed hours inside a window whose reset lands at [resetAt].
+     * Z.ai's nextResetTime is the end of the window, so remaining = resetAt - now.
+     */
+    fun hoursInto(resetAt: Long?, now: Long, windowHours: Double): Double? {
         resetAt ?: return null
         val left = (resetAt - now) / 3_600_000.0
         if (left < -0.5) return null // stale reset time
-        return (5.0 - left.coerceAtLeast(0.0)).coerceAtMost(5.0)
+        return (windowHours - left.coerceAtLeast(0.0)).coerceAtMost(windowHours)
     }
+
+    /** 5-hour variant kept for the existing port of the CLI math. */
+    fun hoursInto(resetAt: Long?, now: Long): Double? = hoursInto(resetAt, now, 5.0)
 
     /** Port of zai-usage etaHours: hours of run-left at the current burn rate. */
     fun etaHours(pctUsed: Double, hoursIntoWindow: Double, windowHours: Double): Double? {
@@ -49,19 +70,33 @@ object Runway {
 
     fun view(snap: Snapshot): View {
         val limits = snap.quota.limits
-        val five = limits.firstOrNull { it.unit == 3 }
-        val week = limits.firstOrNull { it.unit == 6 }
-        val month = limits.firstOrNull { it.unit == 4 }
+        val tokens = limits.filter { it.isTokenLike }
+        val five = tokens.filter { it.unit == 3 }
+            .minByOrNull { if (it.number in 1..24) it.number else 24 }
+        val week = tokens.filter { it.unit == 6 }.minByOrNull { it.number }
         val tools = limits.firstOrNull { it.unit == 5 }
+            ?: limits.firstOrNull { !it.isTokenLike }
         val packs = snap.resets.fiveHourResets.count { it.available } +
             snap.resets.weekResets.count { it.available }
         return View(
-            fivePct = five?.percentage,
-            fiveResetAt = five?.nextResetTime,
-            weekPct = week?.percentage,
-            monthlyPct = month?.percentage,
+            five = winOf(five),
+            week = winOf(week),
             toolsPct = tools?.percentage,
             packsNote = if (packs > 0) "$packs reset pack${if (packs == 1) "" else "s"}" else null,
+            planLevel = snap.quota.level ?: snap.quota.planName,
+        )
+    }
+
+    private fun winOf(l: Limit?): Win? {
+        l ?: return null
+        val hours = l.windowHours ?: return null
+        return Win(
+            pct = l.percentage,
+            resetAt = l.nextResetTime,
+            used = l.used,
+            total = l.total,
+            hours = hours,
+            credits = l.type != "TOKENS_LIMIT",
         )
     }
 
@@ -78,8 +113,13 @@ object Runway {
         resetAt ?: return null
         val mins = ((resetAt - now) / 60_000).toInt()
         if (mins <= 0) return "resetting…"
-        val h = mins / 60
+        val d = mins / 1440
+        val h = (mins % 1440) / 60
         val m = mins % 60
-        return if (h > 0) "${h}h ${m}m" else "${m}m"
+        return when {
+            d > 0 -> "${d}d ${h}h"
+            h > 0 -> "${h}h ${m}m"
+            else -> "${m}m"
+        }
     }
 }
