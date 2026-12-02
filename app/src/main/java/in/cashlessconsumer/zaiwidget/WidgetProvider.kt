@@ -92,8 +92,7 @@ class WidgetProvider : AppWidgetProvider() {
             val primary = v.primary
             val pct = primary?.pct ?: 0
             // Inner ring only when weekly is a *second* window; on weekly-only plans it is the outer ring.
-            val innerWeek = if (v.five != null) v.week?.pct else null
-            views.setImageViewBitmap(R.id.dial, Gauge.draw(pct, primary?.needleDegrees(now) ?: 0f, innerWeek))
+            views.setImageViewBitmap(R.id.dial, Gauge.draw(pct, primary?.needleDegrees(now) ?: 0f))
 
             views.setTextViewText(
                 R.id.big,
@@ -116,14 +115,26 @@ class WidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.sub, (etaText + marker).trimStart(' ', '·'))
 
             val showStats = Prefs.showStats(ctx)
-            val weekLine = weeklyLine(v, now)
-            views.setTextViewText(R.id.row2, weekLine)
-            views.setViewVisibility(
-                R.id.row2,
-                if (showStats && weekLine.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE,
-            )
+            val weekPct = Runway.weeklyBarPct(v)
+            val week = v.week
+            if (showStats && weekPct != null && week != null) {
+                views.setViewVisibility(R.id.weekly_row, android.view.View.VISIBLE)
+                views.setImageViewBitmap(R.id.weekly_bar, Bar.draw(weekPct))
+                views.setTextViewText(R.id.weekly_pct, "$weekPct%")
+                views.setTextColor(R.id.weekly_pct, Gauge.colorFor(weekPct))
+                views.setTextViewText(R.id.weekly_reset, week.countdown(now) ?: "")
+            } else {
+                views.setViewVisibility(R.id.weekly_row, android.view.View.GONE)
+            }
 
             val parts = mutableListOf<String>()
+            if (week != null) {
+                val used = week.used
+                val total = week.total
+                if (used != null && total != null) {
+                    parts.add("${num(used)}/${num(total)} ${if (week.credits) "cr" else "tok"}")
+                }
+            }
             v.toolsPct?.let { parts.add("tools $it%") }
             v.packsNote?.let { parts.add(it) }
             v.planLevel?.let { parts.add(it) }
@@ -141,29 +152,6 @@ class WidgetProvider : AppWidgetProvider() {
             return views
         }
 
-        /** "wk 12% · 982/8.0k cr · 6d 22h" — the weekly cap most likely to bind before the 5h window. */
-        private fun weeklyLine(v: Runway.View, now: Long): String {
-            val wk = v.week ?: return ""
-            val pct = wk.pct ?: return ""
-            // Weekly is the dial itself on weekly-only plans; this row then carries just the amounts.
-            if (v.five == null) {
-                val used = wk.used
-                val total = wk.total
-                return if (used != null && total != null) {
-                    "${num(used)}/${num(total)} ${if (wk.credits) "cr" else "tok"} used"
-                } else ""
-            }
-            val parts = mutableListOf("wk $pct%")
-            val used = wk.used
-            val total = wk.total
-            if (used != null && total != null) {
-                val unit = if (wk.credits) "cr" else "tok"
-                parts.add("${num(used)}/${num(total)} $unit")
-            }
-            wk.countdown(now)?.let { parts.add(it) }
-            return parts.joinToString(" · ")
-        }
-
         private fun num(v: Double): String {
             fun one(x: Double) = String.format(Locale.US, "%.1f", x).removeSuffix(".0")
             return when {
@@ -177,7 +165,7 @@ class WidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(ZaiWidgetApp.PACKAGE, R.layout.widget_zai)
             views.setTextViewText(R.id.big, "GLM")
             views.setTextViewText(R.id.sub, msg)
-            views.setTextViewText(R.id.row2, "")
+            views.setViewVisibility(R.id.weekly_row, android.view.View.GONE)
             views.setTextViewText(R.id.row3, "")
             views.setOnClickPendingIntent(R.id.refresh_btn, pendingRefresh(ctx))
             views.setOnClickPendingIntent(R.id.root, pendingRefresh(ctx))

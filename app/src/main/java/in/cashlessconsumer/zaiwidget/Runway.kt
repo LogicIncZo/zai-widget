@@ -46,6 +46,12 @@ object Runway {
     }
 
     /**
+     * Weekly percentage to render as a horizontal bar. Only when the 5-hour window owns
+     * the dial — on weekly-only plans the dial already is the weekly quota.
+     */
+    fun weeklyBarPct(v: View): Int? = if (v.five != null) v.week?.pct else null
+
+    /**
      * Elapsed hours inside a window whose reset lands at [resetAt].
      * Z.ai's nextResetTime is the end of the window, so remaining = resetAt - now.
      */

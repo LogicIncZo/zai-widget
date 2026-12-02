@@ -14,12 +14,13 @@ Repo: `LogicIncZo/zai-widget`. Companion of `Projects/zai-usage` (same endpoints
 - `data:{}` means no active window yet (fresh account) — must render "no quota window", not crash.
 - Runway math is window-generic (`Runway.hoursInto(resetAt, now, windowHours)`); weekly ETA uses a 168-hour window. ETA = `rate = pct/hoursInto; (100-pct)/rate`, capped at window remainder; ∞ before any usage; 0 when ≥100% or <15 min left.
 - `Runway.View` holds `five`, `week`, `toolsPct`, `packsNote`, `planLevel`; `primary` falls back to weekly when the 5-hour row is absent (`primaryLabel` = "5h"/"wk").
-- Dial is a Canvas-drawn bitmap set into an `ImageView` via RemoteViews (512px, regenerated every refresh). Outer ring = primary window % used, inner ring = weekly % (only when weekly is a second window), needle = fraction of primary window elapsed, color thresholds 50/80%. Ticks sit outside the outer ring so they never collide with the inner arc.
-- Widget lines: `big` = `<5h|wk> N% · countdown`; `sub` = runway ETA + offline/stale marker; `row2` = weekly `wk N% · used/total cr · countdown` (amounts only when weekly is the dial); `row3` = tools %, reset packs, plan tier, update badge. `row2`/`row3` are hidden by the stats toggle.
+- Dial is a Canvas-drawn bitmap set into an `ImageView` via RemoteViews (512px, regenerated every refresh). The clock face carries only the primary window: ring = % used, needle = fraction of the window elapsed, color thresholds 50/80%, ticks outside the ring. The weekly window is a horizontal bar (`Bar.draw`, rounded track + colour-coded fill), not a second ring.
+- Widget lines: `big` = `<5h|wk> N% · countdown`; `sub` = runway ETA + offline/stale marker; `weekly_row` = `wk` label + bar + `N%` (colour-matched to the fill) + reset countdown, shown only when the weekly window is secondary; `row3` = credits `used/total cr`, tools %, reset packs, plan tier, update badge. `weekly_row`/`row3` are hidden by the stats toggle.
 - Cache stores nested `five`/`week` objects with pct/resetAt/used/total/hours/credits and migrates the pre-0.5 flat keys (`fivePct`, `weekPct`).
 - Updates: `updatePeriodMillis` 30 min (Android's legal minimum — 30 min IS the max auto-refresh rate) + visible ⟳ button and whole-widget tap, both firing the `in.cashlessconsumer.zaiwidget.REFRESH` broadcast. Painted views must re-attach click intents every render (RemoteViews are rebuilt fresh). Key in `EncryptedSharedPreferences` via androidx security-crypto (only dependency).
 - Config activity doubles as the `APPWIDGET_CONFIGURE` target — launcher opens it on widget add; saving triggers an immediate refresh.
 - v0.4.0 adds configuration toggles for the wall-clock row and quota-statistics row; preferences remain separate from encrypted API-key storage.
+- v0.5.1 (2026-12-02) moves the weekly cap off the dial into a horizontal, colour-coded progress bar in its own row; the clock face now shows the 5-hour window alone.
 - v0.5.0 (2026-12-02) adds the weekly cap as a first-class window (inner ring, weekly row with credits + countdown) and parses Z.ai's V3 `CREDIT_LIMIT` payload generation alongside legacy `TOKENS_LIMIT`.
 
 ## Gotchas (first build)

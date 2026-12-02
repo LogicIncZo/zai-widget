@@ -5,10 +5,10 @@ Android home-screen widget for your **Z.ai GLM Coding Plan** — glance at your 
 Clock-style dial:
 
 - **Outer ring** = % of the 5-hour quota used (green → amber → red); on plans that report only a weekly window, the outer ring is the weekly quota
-- **Inner ring** = % of the weekly quota used, when the plan reports both windows
+- **Weekly bar** = % of the weekly quota used, drawn as a horizontal colour-coded bar under the dial when the plan reports both windows
 - **Needle** = time elapsed in the primary window (points up when a reset just happened, sweeps a full circle until the next reset)
 - **Center** = % used + runway ETA ("2h 41m left" at the current burn rate — ported from the zai-usage CLI's `etaHours`)
-- Below the dial: primary reset countdown, then the weekly line (`wk 20% · 2k/10k cr · 6d 22h`), tool-call %, reset packs, plan tier
+- Below the dial: primary reset countdown, then a weekly bar row (`wk` + bar + `20%` + `6d 22h`), then credits (`2k/10k cr`), tool-call %, reset packs and plan tier
 - Wall-clock row with time, date, and day
 - In-app configuration toggles for the wall-clock row and quota statistics
 

@@ -6,5 +6,6 @@
     <string name="settings_hint">Paste your GLM Coding Plan API key (the same key zai-usage CLI uses). It stays on this device and is sent only to api.z.ai.</string>
     <string name="save">Save &amp; refresh</string>
     <string name="opt_clock">Show wall-clock row (time, date, day)</string>
-    <string name="opt_stats">Show weekly quota, tool-call usage and reset packs</string>
+    <string name="opt_stats">Show weekly bar, tool-call usage and reset packs</string>
+    <string name="weekly_bar_desc">Weekly quota used</string>
 </resources>

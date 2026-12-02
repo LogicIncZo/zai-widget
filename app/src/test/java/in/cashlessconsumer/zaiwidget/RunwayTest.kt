@@ -89,6 +89,17 @@ class RunwayTest {
     }
 
     @Test
+    fun `weekly bar shows only when the 5h window owns the dial`() {
+        val both = view(five = win(3, 5.0, 2 * 3_600_000L), week = win(20, 168.0, 5 * 86_400_000L))
+        assertEquals(20, Runway.weeklyBarPct(both))
+        // Weekly-only plan: the dial itself is weekly, so no duplicate bar.
+        val weeklyOnly = view(week = win(64, 168.0, 2 * 86_400_000L))
+        assertNull(Runway.weeklyBarPct(weeklyOnly))
+        // 5h alone: nothing to bar.
+        assertNull(Runway.weeklyBarPct(view(five = win(3, 5.0, 2 * 3_600_000L))))
+    }
+
+    @Test
     fun `view notes available reset packs`() {
         val s = Snapshot(
             Quota(listOf(Limit("CREDIT_LIMIT", 3, 5, 47, 940.0, 2000.0, 1060.0, now + 133 * 60_000))),
